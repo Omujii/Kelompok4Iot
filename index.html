@@ -33,7 +33,7 @@
       <div class="editor-header">
         <div>
           <h2>Mode Edit Layout Aktif</h2>
-          <p>Tambah blok baru, pilih Virtual Pin, atur ukuran kolom, geser posisi, atau hapus blok.</p>
+          <p>Tambah blok baru, atur ukuran kolom, geser posisi, atau hapus blok yang tidak dipakai.</p>
         </div>
         <div class="editor-global-actions">
           <div class="base-topic-box">
@@ -46,6 +46,16 @@
       </div>
 
       <hr class="divider" />
+
+      <!-- Tambah Cepat Template Blok -->
+      <div class="preset-bar">
+        <span>Tambah Cepat:</span>
+        <button type="button" class="btn-chip" data-preset="suhu">+ Blok Suhu (°C)</button>
+        <button type="button" class="btn-chip" data-preset="kelembapan">+ Blok Kelembapan (%)</button>
+        <button type="button" class="btn-chip" data-preset="jarak">+ Blok Jarak (cm)</button>
+        <button type="button" class="btn-chip" data-preset="tegangan">+ Blok Tegangan (V)</button>
+        <button type="button" class="btn-chip" data-preset="relay">+ Sakelar Relay (ON/OFF)</button>
+      </div>
 
       <!-- Tambah Cepat Template Blok + Pilihan Virtual Pin -->
       <div class="preset-bar">
@@ -65,8 +75,8 @@
           <option value="sensor">Blok Pengukuran (Sensor)</option>
           <option value="actuator">Blok Kontrol (Sakelar)</option>
         </select>
-        <select id="block-vpin" title="Pilih Virtual Pin"></select>
         <input type="text" id="block-title" placeholder="Judul Blok (misal: Suhu Ruang)" required />
+        <input type="text" id="block-subtopic" placeholder="Subtopic (misal: suhu)" required />
         <input type="text" id="block-unit" placeholder="Satuan (misal: °C)" value="°C" />
         <select id="block-span">
           <option value="1">Lebar: 1 Kolom</option>
