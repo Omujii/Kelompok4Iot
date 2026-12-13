@@ -7,7 +7,7 @@ const BROKER_URLS = [
 // Daftar Virtual Pin V0 - V15
 const VIRTUAL_PINS = Array.from({ length: 16 }, (_, i) => `V${i}`);
 
-// Preset blok cepat
+// Preset blok cepat (beserta default Virtual Pin)
 const PRESETS = {
   suhu: { type: "sensor", title: "Pengukuran Suhu", vpin: "V0", unit: "°C", span: 1 },
   kelembapan: { type: "sensor", title: "Kelembapan Udara", vpin: "V1", unit: "%", span: 1 },
@@ -30,7 +30,7 @@ let isEditMode = false;
 let client = null;
 let brokerIndex = 0;
 
-// Cache nilai sensor & status aktuator berdasarkan Virtual Pin
+// Cache nilai sensor & status aktuator berdasarkan topik penuh (<baseTopic>/<Vpin>)
 const sensorCache = {};
 const actuatorCache = {};
 
@@ -46,19 +46,30 @@ const presetVpinSelect = document.getElementById("preset-vpin");
 
 baseTopicInput.value = config.baseTopic;
 
-function populateVpinSelectors() {
-  const optionsHtml = VIRTUAL_PINS.map((pin) => `<option value="${pin}">${pin}</option>`).join("");
-  blockVpinSelect.innerHTML = optionsHtml;
-  presetVpinSelect.innerHTML = optionsHtml;
-  blockVpinSelect.value = "V0";
-  presetVpinSelect.value = "V0";
-}
-
 function normalizeVpin(vpin) {
   const clean = String(vpin || "V0").trim().toUpperCase();
   if (/^V\d+$/.test(clean)) return clean;
   if (/^\d+$/.test(clean)) return `V${clean}`;
   return "V0";
+}
+
+function populateVpinSelectors() {
+  const optionsHtml = VIRTUAL_PINS.map((pin) => `<option value="${pin}">${pin}</option>`).join("");
+  if (blockVpinSelect) {
+    blockVpinSelect.innerHTML = optionsHtml;
+    blockVpinSelect.value = "V0";
+  }
+  if (presetVpinSelect) {
+    presetVpinSelect.innerHTML = optionsHtml;
+    presetVpinSelect.value = "V0";
+  }
+}
+
+function renderVpinOptionsForCard(selectedVpin) {
+  const norm = normalizeVpin(selectedVpin);
+  return VIRTUAL_PINS.map(
+    (pin) => `<option value="${pin}" ${pin === norm ? "selected" : ""}>${pin}</option>`
+  ).join("");
 }
 
 function loadConfig() {
@@ -69,7 +80,7 @@ function loadConfig() {
     const blocks = Array.isArray(parsed.blocks)
       ? parsed.blocks.map((b, idx) => ({
           ...b,
-          vpin: normalizeVpin(b.vpin || `V${idx}`),
+          vpin: normalizeVpin(b.vpin || b.subtopic || `V${idx}`),
         }))
       : structuredClone(DEFAULT_CONFIG.blocks);
 
@@ -86,8 +97,9 @@ function saveConfig() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 }
 
-function getFullTopic(vpin) {
-  return `${config.baseTopic}/${normalizeVpin(vpin)}`;
+function getFullTopic(vpinOrSubtopic) {
+  const cleanPin = normalizeVpin(vpinOrSubtopic);
+  return `${config.baseTopic}/${cleanPin}`;
 }
 
 function escapeHtml(text) {
@@ -96,13 +108,6 @@ function escapeHtml(text) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function renderVpinOptionsForCard(selectedVpin) {
-  const norm = normalizeVpin(selectedVpin);
-  return VIRTUAL_PINS.map(
-    (pin) => `<option value="${pin}" ${pin === norm ? "selected" : ""}>${pin}</option>`
-  ).join("");
 }
 
 // Render semua blok pada grid
@@ -131,7 +136,7 @@ function renderGrid() {
             <button type="button" class="btn-icon" data-action="resize" data-idx="${index}" title="Ubah Lebar Kolom">
               Lebar: ${block.span || 1}x
             </button>
-            <select class="card-vpin-select" data-vpin-idx="${index}" title="Ganti Virtual Pin">
+            <select class="card-vpin-select" data-vpin-idx="${index}" title="Pilih Virtual Pin">
               ${renderVpinOptionsForCard(vpin)}
             </select>
           </div>
@@ -199,7 +204,7 @@ function renderGrid() {
     });
   });
 
-  // Pasang event ganti Virtual Pin langsung pada kartu saat Mode Edit
+  // Pasang event ganti Virtual Pin pada kartu saat Mode Edit
   dashboardGrid.querySelectorAll("[data-vpin-idx]").forEach((sel) => {
     sel.addEventListener("change", (e) => {
       const idx = Number(sel.getAttribute("data-vpin-idx"));
@@ -248,15 +253,15 @@ btnToggleEdit.addEventListener("click", () => {
   renderGrid();
 });
 
-// Tambah cepat dari preset memakai Virtual Pin yang dipilih
+// Tambah cepat dari preset memakai Virtual Pin terpilih
 document.querySelectorAll("[data-preset]").forEach((chip) => {
   chip.addEventListener("click", () => {
     const key = chip.getAttribute("data-preset");
     if (PRESETS[key]) {
-      const chosenVpin = normalizeVpin(presetVpinSelect.value);
+      const selectedPin = presetVpinSelect ? normalizeVpin(presetVpinSelect.value) : PRESETS[key].vpin;
       addBlock({
         ...PRESETS[key],
-        vpin: chosenVpin,
+        vpin: selectedPin,
       });
     }
   });
@@ -267,11 +272,11 @@ blockTypeSelect.addEventListener("change", () => {
   blockUnitInput.style.display = blockTypeSelect.value === "sensor" ? "block" : "none";
 });
 
-// Tambah blok kustom dari form
+// Tambah blok kustom dari form (menggantikan subtopic bebas dengan Virtual Pin)
 document.getElementById("custom-block-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const type = blockTypeSelect.value;
-  const vpin = normalizeVpin(blockVpinSelect.value);
+  const vpin = blockVpinSelect ? normalizeVpin(blockVpinSelect.value) : "V0";
   const title = document.getElementById("block-title").value.trim();
   const unit = type === "sensor" ? blockUnitInput.value.trim() : "";
   const span = Number(document.getElementById("block-span").value) || 1;
@@ -358,8 +363,8 @@ function connectMqtt() {
         if (valEl) valEl.textContent = payload;
         if (timeEl) timeEl.textContent = timeText;
       } else if (block.type === "actuator") {
-        if (["ON", "OFF", "1", "0"].includes(payload.toUpperCase())) {
-          const upper = payload.toUpperCase();
+        const upper = payload.toUpperCase();
+        if (["ON", "OFF", "1", "0"].includes(upper)) {
           const isOn = upper === "ON" || upper === "1";
           actuatorCache[topic] = isOn;
           const swEl = document.getElementById(`sw-${block.id}`);
